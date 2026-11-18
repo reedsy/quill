@@ -78,7 +78,13 @@ class Selection extends Module {
       if (native.start.node === this.cursor.textNode) return; // cursor.restore() will handle
       this.emitter.once(
         Emitter.events.SCROLL_UPDATE,
-        (source, mutations: MutationRecord[]) => {
+        (
+          source,
+          mutations: MutationRecord[],
+          context: Record<string, unknown>,
+        ) => {
+          // A blot has already set the selection it needs
+          if (context.range) return;
           try {
             if (
               this.root.contains(native.start.node) &&
@@ -106,16 +112,11 @@ class Selection extends Module {
       );
     });
     this.emitter.on(Emitter.events.SCROLL_OPTIMIZE, (mutations, context) => {
-      if (!context.range) return;
-      // Perform this in a setTimeout() to let the browser finish reacting to
-      // user input before attempting to set the selection. This also has the
-      // side-effect of waiting until after the SCROLL_UPDATE listener above,
-      // which tries to reset the user selection to what it was before the update.
-      setTimeout(() => {
+      if (context.range) {
         const { startNode, startOffset, endNode, endOffset } = context.range;
         this.setNativeRange(startNode, startOffset, endNode, endOffset);
         this.update(Emitter.sources.SILENT);
-      });
+      }
     });
     this.update(Emitter.sources.SILENT);
   }

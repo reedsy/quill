@@ -12,7 +12,30 @@ import Strike from '../../../src/formats/strike.js';
 import { ColorStyle } from '../../../src/formats/color.js';
 import { BackgroundStyle } from '../../../src/formats/background.js';
 import { SizeClass } from '../../../src/formats/size.js';
+import Embed from '../../../src/blots/embed.js';
+import Inline from '../../../src/blots/inline.js';
 import type Quill from '../../../src/core.js';
+
+class GuardedEmbed extends Embed {
+  static blotName = 'guarded-embed';
+  static tagName = 'SPAN';
+  static className = 'ql-guarded-embed';
+}
+
+class RangeSetter extends Inline {
+  static blotName = 'range-setter';
+  static tagName = 'SPAN';
+  static className = 'ql-range-setter';
+
+  static formats() {
+    return true;
+  }
+
+  optimize(context: Record<string, unknown>) {
+    super.optimize(context);
+    context.range = { startNode: this.domNode.firstChild, startOffset: 1 };
+  }
+}
 
 const createSelection = (html: string, container = document.body) => {
   const scroll = createScroll(
@@ -23,6 +46,8 @@ const createSelection = (html: string, container = document.body) => {
       Italic,
       Strike,
       Image,
+      GuardedEmbed,
+      RangeSetter,
       Link,
       ColorStyle,
       BackgroundStyle,
@@ -433,6 +458,16 @@ describe('Selection', () => {
       expect(selection.root).toEqualHTML('<p>01<em>|</em>23</p>');
     });
 
+    test('text change cleanup with the caret before the cursor contents', () => {
+      const selection = createSelection(`<p><br></p>`);
+      selection.setRange(new Range(0));
+      selection.format('italic', true);
+      selection.cursor.textNode.data = `|${Cursor.CONTENTS}`;
+      selection.setNativeRange(selection.cursor.textNode, 0);
+      selection.scroll.update();
+      expect(selection.getRange()[0]?.index).toEqual(0);
+    });
+
     test('no cleanup', () => {
       const selection = createSelection('<p>0123</p><p><br></p>');
       selection.setRange(new Range(2));
@@ -671,6 +706,33 @@ describe('Selection', () => {
       expect(() => {
         selection.getBounds(0, 10);
       }).not.toThrow();
+    });
+  });
+
+  describe('context.range', () => {
+    test('blot range overrides the selection from before the update', () => {
+      const selection = createSelection(
+        '<p><span class="ql-range-setter">abce</span></p>',
+      );
+      selection.setRange(new Range(3));
+      const textNode = selection.root.querySelector('.ql-range-setter')!
+        .firstChild as Text;
+      textNode.data = 'abcde';
+      selection.setNativeRange(textNode, 4);
+      selection.scroll.update();
+      expect(selection.getRange()[0]?.index).toEqual(1);
+    });
+
+    test('embed guard cleanup restores the selection', () => {
+      const selection = createSelection(
+        `<p>01<span class="ql-guarded-embed"></span></p>`,
+      );
+      const embed = selection.root.querySelector('.ql-guarded-embed')!;
+      const rightGuard = embed.lastChild as Text;
+      rightGuard.data = `${rightGuard.data}|`;
+      selection.setNativeRange(rightGuard, 2);
+      selection.scroll.update();
+      expect(selection.getRange()[0]?.index).toEqual(4);
     });
   });
 });
