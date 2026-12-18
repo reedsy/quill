@@ -128,7 +128,7 @@ class Cursor extends EmbedBlot {
           return offset;
         }
         if (node === textNode) {
-          return prevTextLength + offset - 1;
+          return Math.max(0, prevTextLength + offset - 1);
         }
         if (nextTextBlot && node === nextTextBlot.domNode) {
           return prevTextLength + newText.length + offset;

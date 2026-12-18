@@ -50,6 +50,7 @@ describe('Scroll', () => {
       Emitter.events.SCROLL_UPDATE,
       Emitter.sources.USER,
       expect.any(Array),
+      expect.any(Object),
     );
   });
 
