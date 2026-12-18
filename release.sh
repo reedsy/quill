@@ -5,7 +5,23 @@ set -eo pipefail
 PACKAGE=$(node -p "require('./packages/quill/package.json').name")
 VERSION=$(node -p "require('./packages/quill/package.json').version")
 
-if [ -n "$(npm view "$PACKAGE@$VERSION" version 2> /dev/null)" ]
+is_published() {
+  local output
+
+  if output=$(npm view "$PACKAGE@$1" version 2>&1)
+  then
+    return 0
+  elif [[ $output == *'code E404'* ]]
+  then
+    return 1
+  else
+    echo "$output" >&2
+    echo "Could not ask the registry whether $PACKAGE@$1 is published: re-run all jobs to retry." >&2
+    exit 1
+  fi
+}
+
+if is_published "$VERSION"
 then
   PUBLISHED_COMMIT=$(npm view "$PACKAGE@$VERSION" gitHead)
 
@@ -29,7 +45,7 @@ fi
 
 npm run build:quill
 
-if [ -n "$(npm view "$PACKAGE@>$VERSION" version 2> /dev/null)" ]
+if is_published ">$VERSION"
 then
   COMMIT=$(git rev-parse HEAD)
   BRANCH_TIP=$(git ls-remote --exit-code origin "${GITHUB_REF:?}" | cut -f1)
